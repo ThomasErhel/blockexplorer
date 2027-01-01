@@ -6,8 +6,12 @@ const { Alchemy, Network } = require("alchemy-sdk");
 const ROOT_DIR = path.resolve(__dirname, "..");
 const BUILD_DIR = path.join(ROOT_DIR, "build");
 const MAX_BODY_BYTES = 16 * 1024;
+const WAIT_TIMEOUT_MS = 30 * 1000;
+const MAX_CONCURRENT_WAITS = 8;
+const TX_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 const serveFrontend =
   process.argv.includes("--serve") || process.env.NODE_ENV === "production";
+let activeWaits = 0;
 
 loadDotEnv(path.join(ROOT_DIR, ".env"));
 
@@ -43,8 +47,27 @@ const handlers = {
   getTokenMetadata: (address) => alchemy.core.getTokenMetadata(address),
   getAssetTransfers: (params) => alchemy.core.getAssetTransfers(params),
   getFloorPrice: (contractAddress) => alchemy.nft.getFloorPrice(contractAddress),
-  waitForTransaction: (transactionHash) =>
-    alchemy.core.waitForTransaction(transactionHash),
+  waitForTransaction: async (transactionHash) => {
+    if (typeof transactionHash !== "string" || !TX_HASH_PATTERN.test(transactionHash)) {
+      throw Object.assign(new Error("Invalid transaction hash"), { statusCode: 400 });
+    }
+    if (activeWaits >= MAX_CONCURRENT_WAITS) {
+      throw Object.assign(new Error("Too many pending transaction waits"), {
+        statusCode: 429,
+      });
+    }
+
+    activeWaits += 1;
+    try {
+      return await alchemy.core.waitForTransaction(
+        transactionHash,
+        1,
+        WAIT_TIMEOUT_MS
+      );
+    } finally {
+      activeWaits -= 1;
+    }
+  },
 };
 
 function loadDotEnv(envPath) {
@@ -180,7 +203,9 @@ async function handleAlchemyRequest(req, res) {
     const result = await handlers[method](...params);
     sendJson(res, 200, serialize(result === undefined ? null : result));
   } catch (error) {
-    sendJson(res, 502, { error: sanitizeError(error) });
+    const statusCode =
+      error && error.statusCode && error.statusCode < 500 ? error.statusCode : 502;
+    sendJson(res, statusCode, { error: sanitizeError(error) });
   }
 }
 
