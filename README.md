@@ -66,27 +66,24 @@ Create an empty `.env` file in the base directory of this project.
 Add the following line to the `.env` file replacing `YOUR_ALCHEMY_API_KEY` with your api key.
 
 ```sh
-REACT_APP_ALCHEMY_API_KEY=YOUR_ALCHEMY_API_KEY
+ALCHEMY_API_KEY=YOUR_ALCHEMY_API_KEY
 ```
 
-Do not remove the `REACT_APP_` prefix. React uses that to import env variables.
+Do not use a `REACT_APP_` prefix. Create React App inlines `REACT_APP_*` values into the browser bundle, which would expose the key.
 
 **⚠️ Note**
 
-> Your Alchemy API Mainnet Key is a sensitive piece of data. If we were\
-> building an enterprise app to conquer the world we would never place\
-> this sensitive data in the client code of our blockexplorer project that\
-> could potentially be read by anyone.
->
-> But hey, we're just learning this stuff right now, not conquering anything\
-> yet! :-) It won't be the end of the world to put the Alchemy API key in our\
-> front-end code for this project.
+> Your Alchemy API Mainnet Key is a sensitive piece of data. Keep it on the
+> server. The React app talks to a local `/api/alchemy` proxy, and that proxy
+> is the only process that should read `ALCHEMY_API_KEY`.
 
 ## 3. Start the webserver
 
 `npm start`
 
-Running the command above will run the app in the development mode. Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Running the command above starts the Alchemy proxy and the app in development mode. Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+
+For a production build, run `npm run build` and then `npm run serve`. The production server hosts the static files and the same `/api/alchemy` proxy.
 
 The webpage will automatically reload when you make code changes.
 

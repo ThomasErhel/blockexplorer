@@ -1,12 +1,5 @@
 import React, { useState } from "react";
-import { Alchemy, Network } from "alchemy-sdk";
-
-const settings = {
-  apiKey: process.env.REACT_APP_ALCHEMY_API_KEY,
-  network: Network.ETH_MAINNET,
-};
-
-const alchemy = new Alchemy(settings);
+import alchemy from "../alchemyClient";
 
 function AssetTransfers() {
   const [address, setAddress] = useState("");

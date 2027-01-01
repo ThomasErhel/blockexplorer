@@ -1,13 +1,7 @@
-import { Alchemy, Network, Utils } from "alchemy-sdk";
+import { Utils } from "alchemy-sdk";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-
-const settings = {
-  apiKey: process.env.REACT_APP_ALCHEMY_API_KEY,
-  network: Network.ETH_MAINNET,
-};
-
-const alchemy = new Alchemy(settings);
+import alchemy from "../alchemyClient";
 
 function AccountLookup() {
   const [address, setAddress] = useState("");
