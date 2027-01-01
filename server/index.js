@@ -9,9 +9,12 @@ const MAX_BODY_BYTES = 16 * 1024;
 const WAIT_TIMEOUT_MS = 30 * 1000;
 const MAX_CONCURRENT_WAITS = 8;
 const TX_HASH_PATTERN = /^0x[0-9a-fA-F]{64}$/;
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT_MAX = 60;
 const serveFrontend =
   process.argv.includes("--serve") || process.env.NODE_ENV === "production";
 let activeWaits = 0;
+const requestCounts = new Map();
 
 loadDotEnv(path.join(ROOT_DIR, ".env"));
 
@@ -165,9 +168,40 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function clientIp(req) {
+  return (req.socket && req.socket.remoteAddress) || "unknown";
+}
+
+function allowRequest(req) {
+  const ip = clientIp(req);
+  const now = Date.now();
+
+  if (requestCounts.size > 1000) {
+    for (const [key, entry] of requestCounts) {
+      if (now - entry.start >= RATE_LIMIT_WINDOW_MS) {
+        requestCounts.delete(key);
+      }
+    }
+  }
+
+  const entry = requestCounts.get(ip);
+  if (!entry || now - entry.start >= RATE_LIMIT_WINDOW_MS) {
+    requestCounts.set(ip, { start: now, count: 1 });
+    return true;
+  }
+
+  entry.count += 1;
+  return entry.count <= RATE_LIMIT_MAX;
+}
+
 async function handleAlchemyRequest(req, res) {
   if (req.method !== "POST") {
     sendJson(res, 405, { error: "Method not allowed" });
+    return;
+  }
+
+  if (!allowRequest(req)) {
+    sendJson(res, 429, { error: "Rate limit exceeded" });
     return;
   }
 
