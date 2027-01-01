@@ -6,6 +6,8 @@ const { Alchemy, Network } = require("alchemy-sdk");
 const ROOT_DIR = path.resolve(__dirname, "..");
 const BUILD_DIR = path.join(ROOT_DIR, "build");
 const MAX_BODY_BYTES = 16 * 1024;
+const serveFrontend =
+  process.argv.includes("--serve") || process.env.NODE_ENV === "production";
 
 loadDotEnv(path.join(ROOT_DIR, ".env"));
 
@@ -107,10 +109,10 @@ function serialize(value) {
         nested.type === "BigNumber" &&
         typeof nested.hex === "string"
       ) {
-        return nested.hex;
+        return BigInt(nested.hex).toString();
       }
       if (nested && typeof nested.toHexString === "function") {
-        return nested.toHexString();
+        return nested.toString();
       }
       return nested;
     })
@@ -208,7 +210,12 @@ function contentTypeFor(filePath) {
 }
 
 function resolveBuildPath(urlPath) {
-  const decoded = decodeURIComponent((urlPath || "/").split("?")[0]);
+  let decoded;
+  try {
+    decoded = decodeURIComponent((urlPath || "/").split("?")[0]);
+  } catch (error) {
+    return null;
+  }
   const relativePath = decoded === "/" ? "/index.html" : decoded;
   const resolved = path.normalize(path.join(BUILD_DIR, relativePath));
   if (resolved !== BUILD_DIR && !resolved.startsWith(BUILD_DIR + path.sep)) {
@@ -243,26 +250,32 @@ function serveStatic(req, res) {
 
 function createServer() {
   return http.createServer((req, res) => {
-    const urlPath = (req.url || "/").split("?")[0];
+    try {
+      const urlPath = (req.url || "/").split("?")[0];
 
-    if (urlPath === "/api/alchemy") {
-      handleAlchemyRequest(req, res);
-      return;
+      if (urlPath === "/api/alchemy") {
+        handleAlchemyRequest(req, res);
+        return;
+      }
+
+      if (serveFrontend) {
+        serveStatic(req, res);
+        return;
+      }
+
+      sendJson(res, 404, { error: "Not found" });
+    } catch (error) {
+      if (!res.headersSent) {
+        res.writeHead(400);
+        res.end("Bad request");
+      }
     }
-
-    if (process.env.NODE_ENV === "production") {
-      serveStatic(req, res);
-      return;
-    }
-
-    sendJson(res, 404, { error: "Not found" });
   });
 }
 
 function start() {
   const port =
-    Number(process.env.PORT) ||
-    (process.env.NODE_ENV === "production" ? 3000 : 3001);
+    Number(process.env.PORT) || (serveFrontend ? 3000 : 3001);
   const server = createServer();
   server.listen(port, () => {
     console.log(`Alchemy proxy listening on port ${port}`);

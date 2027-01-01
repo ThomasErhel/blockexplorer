@@ -6,8 +6,8 @@ const server = spawn(process.execPath, ["server/index.js"], {
 });
 
 const client = spawn(
-  process.platform === "win32" ? "npm.cmd" : "npm",
-  ["run", "start:client"],
+  process.execPath,
+  [require.resolve("react-scripts/scripts/start.js")],
   {
     stdio: "inherit",
     env: { ...process.env, BROWSER: process.env.BROWSER || "none" },
